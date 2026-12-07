@@ -1,0 +1,91 @@
+version: "1"
+
+proxy:
+  listen: ":8080"
+  target: "https://jsonplaceholder.typicode.com"
+  timeout: 15s
+
+rules:
+  # 1. Synthetic HTTP 503 Service Unavailable triggered deterministically via custom header on any endpoint
+  - name: "forced-503-header"
+    match:
+      headers:
+        X-Chaos-Force: "503"
+    probability: 1.0
+    faults:
+      status:
+        code: 503
+        body: '{"error": "service_unavailable", "message": "Upstream maintenance simulated"}'
+
+  # 2. Artificial latency + symmetric jitter (800ms .. 1600ms)
+  - name: "slow-users-endpoint"
+    match:
+      methods: ["GET"]
+      path_prefix: "/users"
+    probability: 0.75
+    faults:
+      latency:
+        delay: 1200ms
+        jitter: 400ms
+
+  # 3. HTTP 429 Rate Limit burst with Retry-After header + latency
+  - name: "posts-rate-limit"
+    match:
+      methods: ["POST"]
+      path: "/posts"
+    probability: 0.50
+    faults:
+      latency:
+        delay: 250ms
+      status:
+        code: 429
+        headers:
+          Retry-After: "5"
+        body: '{"error": "rate_limit_exceeded", "message": "Too many requests, retry in 5s"}'
+
+  # 4. Hard TCP RST before HTTP headers (triggers ECONNRESET on the client)
+  - name: "drop-comments-tcp-rst"
+    match:
+      methods: ["GET"]
+      path_regex: "^/posts/[0-9]+/comments$"
+    probability: 0.35
+    faults:
+      abort:
+        mode: "tcp_rst"
+
+  # 5. Mid-stream connection cut after sending HTTP 200 headers and partial JSON
+  - name: "truncate-albums-stream"
+    match:
+      methods: ["GET"]
+      path_prefix: "/albums"
+    probability: 0.50
+    faults:
+      abort:
+        mode: "mid_stream"
+
+  # 6. Live upstream JSON mutation (fetches real response, deep-patches fields, updates Content-Length)
+  - name: "tamper-todo-fields"
+    match:
+      methods: ["GET"]
+      path_prefix: "/todos/"
+    probability: 1.0
+    faults:
+      json_override:
+        mode: "patch"
+        patch:
+          completed: true
+          title: "[CHAOS INJECTED] Corrupted upstream field"
+
+  # 7. Full static JSON replacement without contacting upstream
+  - name: "mock-empty-photos"
+    match:
+      methods: ["GET"]
+      path: "/photos"
+    probability: 1.0
+    faults:
+      json_override:
+        mode: "replace"
+        status_code: 200
+        body:
+          items: []
+          chaos_note: "Replaced upstream response with empty collection"
