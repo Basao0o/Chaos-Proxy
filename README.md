@@ -150,3 +150,7 @@ rules:
 ```bash
 make race
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
