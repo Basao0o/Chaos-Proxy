@@ -45,3 +45,10 @@ race:
 
 clean:
 	rm -rf bin/ dist/ coverage.out
+
+.PHONY: dmg
+dmg: app
+	rm -rf dist/dmg && mkdir -p dist/dmg
+	cp -R "dist/Chaos Proxy.app" dist/dmg/
+	ln -s /Applications dist/dmg/Applications
+	hdiutil create -volname "Chaos Proxy" -srcfolder dist/dmg -ov -format UDZO dist/ChaosProxy-$(VERSION).dmg
